@@ -1,0 +1,551 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>BioAudit — Clinical Intelligence Engine</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com"/>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet"/>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css"/>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: { sans: ['Inter', 'sans-serif'] },
+          boxShadow: {
+            'soft': '0 8px 30px rgb(0,0,0,0.04)',
+            'card': '0 4px 20px rgb(0,0,0,0.05)',
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    body { font-family: 'Inter', sans-serif; }
+    .drop-zone-active { border-color: #6366f1 !important; background-color: #eef2ff !important; }
+    .card-selected { border-color: #6366f1 !important; background-color: #f0f0ff !important; }
+    .dose-input { transition: all 0.3s ease; max-height: 0; overflow: hidden; opacity: 0; }
+    .dose-input.visible { max-height: 80px; opacity: 1; }
+    .spinner { border: 2px solid #e2e8f0; border-top-color: #6366f1; border-radius: 50%; width: 18px; height: 18px; animation: spin 0.8s linear infinite; display: none; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .card-hover { transition: transform 0.15s ease, box-shadow 0.15s ease; }
+    .card-hover:hover { transform: translateY(-1px); box-shadow: 0 8px 24px rgb(0,0,0,0.07); }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-800 min-h-screen flex flex-col">
+
+  <script>
+    window.addEventListener('DOMContentLoaded', () => {
+        localStorage.clear();
+        sessionStorage.clear();
+    });
+  </script>
+
+  <header class="bg-white border-b border-slate-100 px-6 py-4 shadow-soft sticky top-0 z-50">
+    <div class="max-w-6xl mx-auto flex items-center justify-between">
+      <div class="flex items-center gap-3">
+        <div class="w-8 h-8 bg-indigo-600 rounded-xl flex items-center justify-center">
+          <i class="fa-solid fa-dna text-white text-xs"></i>
+        </div>
+        <span class="font-semibold text-slate-900 tracking-tight text-lg">BioAudit</span>
+        <span class="text-xs text-slate-400 font-medium ml-1 bg-slate-100 px-2 py-0.5 rounded-full">Clinical Engine v2.1</span>
+      </div>
+      <div class="flex items-center gap-2 text-xs text-slate-400">
+        <i class="fa-solid fa-shield-halved text-indigo-400"></i>
+        <span>256-bit encrypted · HIPAA-aware</span>
+      </div>
+    </div>
+  </header>
+
+  <main class="flex-1 max-w-6xl mx-auto w-full px-6 py-14">
+
+    <div class="text-center mb-14">
+      <div class="inline-flex items-center gap-2 bg-indigo-50 text-indigo-600 text-xs font-semibold px-4 py-1.5 rounded-full mb-6 border border-indigo-100">
+        <i class="fa-solid fa-flask-vial text-indigo-400"></i>
+        Pharmacokinetic Titration Engine
+      </div>
+      <h1 class="text-4xl md:text-5xl font-bold text-slate-900 leading-tight mb-4">
+        Your blood markers.<br/>
+        <span class="text-indigo-600">Optimized to the decimal.</span>
+      </h1>
+      <p class="text-slate-500 text-lg max-w-xl mx-auto leading-relaxed">
+        Upload a pathology report, select your supplement stack, and receive a clinically-mapped protocol with precise dosage modifications.
+      </p>
+    </div>
+
+    <form id="auditForm" enctype="multipart/form-data">
+
+      <div class="mb-10">
+        <div class="flex items-center gap-3 mb-5">
+          <div class="w-7 h-7 bg-indigo-100 text-indigo-600 rounded-lg flex items-center justify-center text-sm font-bold">1</div>
+          <h2 class="text-base font-semibold text-slate-800">Upload Pathology Report</h2>
+        </div>
+
+        <div id="dropZone"
+             class="relative border-2 border-dashed border-slate-200 rounded-[2rem] bg-white p-12 text-center cursor-pointer transition-all duration-200 shadow-soft hover:border-indigo-300 hover:bg-slate-50">
+          <input type="file" id="reportFile" name="report" accept=".pdf" class="absolute inset-0 w-full h-full opacity-0 cursor-pointer"/>
+          <div id="dropDefault">
+            <div class="w-14 h-14 bg-indigo-50 rounded-2xl flex items-center justify-center mx-auto mb-4">
+              <i class="fa-regular fa-file-pdf text-indigo-500 text-2xl"></i>
+            </div>
+            <p class="text-slate-700 font-medium mb-1">Drop your PDF here or <span class="text-indigo-600 underline underline-offset-2">browse files</span></p>
+            <p class="text-slate-400 text-sm">Supports standard pathology & blood panel reports · Max 10MB</p>
+          </div>
+          <div id="dropSelected" class="hidden">
+            <div class="w-14 h-14 bg-green-50 rounded-2xl flex items-center justify-center mx-auto mb-4">
+              <i class="fa-solid fa-circle-check text-green-500 text-2xl"></i>
+            </div>
+            <p class="text-slate-800 font-semibold" id="fileName">report.pdf</p>
+            <p class="text-slate-400 text-sm mt-1">Ready for analysis · <span class="text-indigo-500 cursor-pointer" onclick="resetFile()">Change file</span></p>
+          </div>
+        </div>
+      </div>
+
+      <div class="mb-10">
+        <div class="flex items-center gap-3 mb-5">
+          <div class="w-7 h-7 bg-indigo-100 text-indigo-600 rounded-lg flex items-center justify-center text-sm font-bold">2</div>
+          <h2 class="text-base font-semibold text-slate-800">Current Supplement Stack</h2>
+          <span class="text-xs text-slate-400 ml-auto">Select all that apply · Enter daily dose</span>
+        </div>
+        <div class="mb-8 bg-indigo-50 border border-indigo-100 rounded-2xl p-5">
+          <div class="flex items-center gap-2 mb-4">
+            <h3 class="text-sm font-bold text-indigo-800 uppercase tracking-wide">Add Custom Supplement</h3>
+            <span class="text-[10px] bg-indigo-200 text-indigo-800 px-2 py-0.5 rounded-full font-bold">Manual or Scan</span>
+          </div>
+          
+          <div class="flex flex-col md:flex-row gap-4 items-center">
+            
+            <div class="w-full md:w-auto flex-shrink-0">
+              <button type="button" onclick="openCameraModal()" class="w-full bg-white border-2 border-indigo-200 hover:border-indigo-400 text-indigo-600 font-semibold px-4 py-3 rounded-xl transition-all flex items-center justify-center gap-2 h-[46px]">
+                <i class="fa-solid fa-camera"></i>
+                <span id="scanBtnText">Scan Label</span>
+              </button>
+            </div>
+
+            <div class="flex-1 w-full flex items-center gap-2">
+              <span class="text-slate-400 text-xs font-semibold uppercase hidden md:inline">OR</span>
+              <input type="text" id="customSuppName" placeholder="Type supplement name..." 
+                     class="w-full bg-white border border-indigo-200 rounded-xl px-4 py-3 text-sm text-slate-800 focus:ring-2 focus:ring-indigo-400 focus:outline-none">
+            </div>
+            
+            <div class="w-full md:w-32">
+              <input type="number" id="customSuppDose" placeholder="Daily Dose" 
+                     class="w-full bg-white border border-indigo-200 rounded-xl px-4 py-3 text-sm text-slate-800 focus:ring-2 focus:ring-indigo-400 focus:outline-none">
+            </div>
+            
+            <button type="button" onclick="addCustomSupplement()" class="w-full md:w-auto bg-indigo-600 hover:bg-indigo-700 text-white font-semibold px-6 py-3 rounded-xl transition-all h-[46px]">
+              Add
+            </button>
+          </div>
+        </div>
+        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 items-start" id="supplementGrid">
+          </div>
+      </div>
+
+      <div class="flex flex-col items-center gap-4 mt-12">
+        <button type="submit" id="submitBtn"
+          class="group flex items-center gap-3 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold px-10 py-4 rounded-2xl transition-all duration-200 shadow-[0_4px_20px_rgba(99,102,241,0.35)] hover:shadow-[0_6px_28px_rgba(99,102,241,0.45)]">
+          <div class="spinner" id="spinner"></div>
+          <i class="fa-solid fa-microscope text-indigo-300 group-hover:text-indigo-200" id="submitIcon"></i>
+          <span id="submitText">Run Clinical Audit</span>
+          <i class="fa-solid fa-arrow-right text-indigo-300 group-hover:translate-x-0.5 transition-transform" id="arrowIcon"></i>
+        </button>
+        <p class="text-xs text-slate-400">Analysis runs entirely on your report — no data stored externally.</p>
+      </div>
+    </form>
+  </main>
+
+  <footer class="mt-auto py-12 text-center">
+    <div class="max-w-2xl mx-auto px-6">
+      <i class="fa-solid fa-triangle-exclamation text-amber-400 mb-3 text-lg"></i>
+      <p class="text-slate-400 text-xs leading-relaxed">
+        <strong class="text-slate-500">Medical Disclaimer:</strong> BioAudit is not a diagnostic tool and does not constitute medical advice. All outputs are algorithmic estimations based on published reference ranges. Consult a licensed physician before modifying any supplementation or treatment protocol.
+      </p>
+    </div>
+  </footer>
+
+  <div id="cameraModal" class="fixed inset-0 bg-slate-900/80 hidden z-[100] flex items-center justify-center fade-in p-4">
+    <div class="bg-white rounded-[2rem] shadow-2xl max-w-lg w-full overflow-hidden flex flex-col">
+      <div class="p-5 border-b border-slate-100 flex justify-between items-center bg-white z-10">
+        <h3 class="text-lg font-bold text-slate-900">Scan Supplement Label</h3>
+        <button type="button" onclick="closeCameraModal()" class="w-8 h-8 rounded-full bg-slate-100 text-slate-500 hover:bg-rose-100 hover:text-rose-600 flex items-center justify-center transition-colors">
+          <i class="fa-solid fa-times"></i>
+        </button>
+      </div>
+      
+      <div class="p-8 bg-slate-50 flex flex-col items-center justify-center min-h-[350px] relative">
+        
+        <div id="cameraOptions" class="flex flex-col gap-5 w-full max-w-xs">
+          <button type="button" onclick="startWebcam()" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-semibold px-4 py-4 rounded-xl transition-all flex items-center justify-center gap-3 shadow-lg shadow-indigo-200">
+            <i class="fa-solid fa-camera text-lg"></i> Open Device Camera
+          </button>
+          
+          <div class="relative flex py-2 items-center">
+            <div class="flex-grow border-t border-slate-200"></div>
+            <span class="flex-shrink-0 mx-4 text-slate-400 text-xs font-semibold uppercase">OR</span>
+            <div class="flex-grow border-t border-slate-200"></div>
+          </div>
+          
+          <input type="file" id="uploadFallbackInput" accept="image/*" class="hidden" onchange="handleImageUpload(event)">
+          <button type="button" onclick="document.getElementById('uploadFallbackInput').click()" class="w-full bg-white border-2 border-slate-200 hover:border-indigo-400 text-slate-700 hover:text-indigo-600 font-semibold px-4 py-4 rounded-xl transition-all flex items-center justify-center gap-3">
+            <i class="fa-solid fa-image text-lg"></i> Upload Image File
+          </button>
+        </div>
+
+        <video id="webcamVideo" class="w-full rounded-2xl shadow-inner border border-slate-200 hidden bg-black object-cover max-h-[300px]" autoplay playsinline></video>
+        <canvas id="webcamCanvas" class="hidden"></canvas>
+        
+        <div id="webcamControls" class="hidden mt-6 w-full flex justify-center">
+           <button type="button" onclick="captureWebcam()" class="bg-indigo-600 hover:bg-indigo-700 text-white font-bold px-8 py-3.5 rounded-xl shadow-[0_4px_20px_rgba(79,70,229,0.4)] flex items-center gap-2 transform transition hover:scale-105 active:scale-95">
+               <i class="fa-solid fa-camera-retro"></i> Snap Picture
+           </button>
+        </div>
+
+        <div id="cameraLoading" class="hidden absolute inset-0 bg-white/95 flex flex-col items-center justify-center z-20 backdrop-blur-sm">
+           <div class="spinner !border-indigo-600 !border-t-transparent !w-10 !h-10 mb-4" style="display:block;"></div>
+           <p class="text-indigo-800 font-bold tracking-wide animate-pulse">Running AI OCR Extraction...</p>
+        </div>
+
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // ─── Supplement Definitions ───
+    const SUPPLEMENTS = [
+      { name: "Creatine Monohydrate", icon: "fa-bolt", unit: "g/day", desc: "Phosphocreatine resynthesis & power output" },
+      { name: "Vitamin D3", icon: "fa-sun", unit: "IU/day", desc: "Hormone precursor & immune modulation" },
+      { name: "Omega-3 Fish Oil", icon: "fa-fish", unit: "g/day", desc: "EPA/DHA anti-inflammatory cascade" },
+      { name: "Magnesium Glycinate", icon: "fa-brain", unit: "mg/day", desc: "ATP synthesis & sleep architecture" },
+      { name: "Zinc", icon: "fa-shield", unit: "mg/day", desc: "Testosterone & immune enzyme cofactor" },
+      { name: "Cyanocobalamin", icon: "fa-capsules", unit: "mcg/day", desc: "Methylation & myelin sheath integrity" },
+      { name: "L-Citrulline", icon: "fa-heart-pulse", unit: "g/day", desc: "Nitric oxide precursor & vasodilation" },
+      { name: "Whey Protein Isolate", icon: "fa-dumbbell", unit: "g/day", desc: "Leucine-rich MPS trigger" },
+      { name: "Iron Bisglycinate", icon: "fa-droplet", unit: "mg/day", desc: "Hemoglobin synthesis & VO₂max support" },
+      { name: "Pre-Workout", icon: "fa-fire", unit: "serving/day", desc: "CNS stimulant blend & performance primer" },
+      { name: "Beta-Alanine", icon: "fa-chart-line", unit: "g/day", desc: "Carnosine buffering & lactic acid delay" },
+      { name: "L-Glutamine", icon: "fa-leaf", unit: "g/day", desc: "Gut mucosal repair & nitrogen retention" },
+    ];
+
+    const grid = document.getElementById('supplementGrid');
+
+    SUPPLEMENTS.forEach(supp => {
+      const id = `supp_${supp.name.replace(/\s+/g, '_')}`;
+      const doseKey = `dose_${supp.name.replace(/\s+/g, '_')}`;
+      const card = document.createElement('div');
+      card.className = 'bg-white rounded-[1.5rem] border border-slate-100 shadow-card p-5 cursor-pointer card-hover transition-all duration-200';
+      card.id = `card_${id}`;
+      card.innerHTML = `
+        <label class="flex items-start gap-4 cursor-pointer" onclick="event.preventDefault(); toggleCard('${id}', '${supp.name}')">
+          <div class="w-10 h-10 bg-slate-50 rounded-xl flex items-center justify-center flex-shrink-0 mt-0.5">
+            <i class="fa-solid ${supp.icon} text-slate-400 text-sm"></i>
+          </div>
+          <div class="flex-1 min-w-0">
+            <div class="flex items-center justify-between">
+              <p class="font-semibold text-slate-800 text-sm">${supp.name}</p>
+              <div class="w-5 h-5 rounded-md border-2 border-slate-200 flex items-center justify-center flex-shrink-0" id="check_${id}">
+              </div>
+            </div>
+            <p class="text-slate-400 text-xs mt-0.5 leading-relaxed">${supp.desc}</p>
+          </div>
+        </label>
+        <div class="dose-input" id="dose_area_${id}">
+          <input type="hidden" name="supplements" value="${supp.name}" id="hidden_${id}" disabled/>
+          <div class="mt-3 flex items-center gap-2 pl-14">
+            <input type="number" name="${doseKey}" id="input_${id}" step="0.1" min="0"
+              placeholder="Daily dose"
+              class="flex-1 bg-slate-50 border border-slate-100 rounded-xl px-3 py-2 text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-300 focus:border-indigo-300 placeholder-slate-300"
+            />
+            <span class="text-slate-400 text-xs font-medium whitespace-nowrap">${supp.unit}</span>
+          </div>
+        </div>
+      `;
+      grid.appendChild(card);
+    });
+
+    function toggleCard(id, suppName) {
+      const card = document.getElementById(`card_${id}`);
+      const check = document.getElementById(`check_${id}`);
+      const doseArea = document.getElementById(`dose_area_${id}`);
+      const hiddenInput = document.getElementById(`hidden_${id}`);
+      const isSelected = card.classList.contains('card-selected');
+
+      if (isSelected) {
+        card.classList.remove('card-selected', 'border-indigo-300');
+        card.classList.add('border-slate-100');
+        check.innerHTML = '';
+        check.classList.remove('bg-indigo-600', 'border-indigo-600');
+        check.classList.add('border-slate-200');
+        doseArea.classList.remove('visible');
+        hiddenInput.disabled = true;
+      } else {
+        card.classList.add('card-selected', 'border-indigo-300');
+        card.classList.remove('border-slate-100');
+        check.innerHTML = '<i class="fa-solid fa-check text-white text-[10px]"></i>';
+        check.classList.add('bg-indigo-600', 'border-indigo-600');
+        check.classList.remove('border-slate-200');
+        doseArea.classList.add('visible');
+        hiddenInput.disabled = false;
+      }
+    }
+
+    // ─── File Drop Zone ───
+    const dropZone = document.getElementById('dropZone');
+    const fileInput = document.getElementById('reportFile');
+
+    fileInput.addEventListener('change', () => {
+      if (fileInput.files.length > 0) showFileSelected(fileInput.files[0].name);
+    });
+
+    dropZone.addEventListener('dragover', e => { e.preventDefault(); dropZone.classList.add('drop-zone-active'); });
+    dropZone.addEventListener('dragleave', () => dropZone.classList.remove('drop-zone-active'));
+    dropZone.addEventListener('drop', e => {
+      e.preventDefault();
+      dropZone.classList.remove('drop-zone-active');
+      const file = e.dataTransfer.files[0];
+      if (file) {
+        const dt = new DataTransfer();
+        dt.items.add(file);
+        fileInput.files = dt.files;
+        showFileSelected(file.name);
+      }
+    });
+
+    function showFileSelected(name) {
+      document.getElementById('dropDefault').classList.add('hidden');
+      document.getElementById('dropSelected').classList.remove('hidden');
+      document.getElementById('fileName').textContent = name;
+    }
+
+    function resetFile() {
+      fileInput.value = '';
+      document.getElementById('dropDefault').classList.remove('hidden');
+      document.getElementById('dropSelected').classList.add('hidden');
+    }
+
+    // ─── Form Submission ───
+    document.getElementById('auditForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      
+      // STRICT CLIENT-SIDE VALIDATION: Block submission if no file
+      if (fileInput.files.length === 0) {
+        alert("ACTION BLOCKED: Please upload a pathology PDF before executing the analysis.");
+        return;
+      }
+
+      const btn = document.getElementById('submitBtn');
+      const spinner = document.getElementById('spinner');
+      const submitText = document.getElementById('submitText');
+      const submitIcon = document.getElementById('submitIcon');
+      const arrowIcon = document.getElementById('arrowIcon');
+
+      btn.disabled = true;
+      btn.classList.add('opacity-80');
+      spinner.style.display = 'block';
+      submitIcon.classList.add('hidden');
+      arrowIcon.classList.add('hidden');
+      submitText.textContent = 'Analyzing markers…';
+
+      try {
+        const formData = new FormData(e.target);
+        const response = await fetch('/upload', { method: 'POST', body: formData });
+        
+        // NEW: Safety check to catch HTML crash pages before they break the JSON parser
+        if (!response.ok) {
+            const errorText = await response.text();
+            console.error("Backend Crash Dump:", errorText);
+            throw new Error(`Server crashed (Status ${response.status}). Check your terminal for the exact Python error.`);
+        }
+        
+        const data = await response.json();
+
+        if (data.status === 'success') {
+          localStorage.setItem('bioaudit_results', JSON.stringify(data));
+          window.location.href = '/results'; // Ensure this matches your Flask route
+        } else {
+          alert('Analysis failed: ' + (data.message || 'Unknown error'));
+          resetSubmitBtn();
+        }
+      } catch (err) {
+        alert('Network error: ' + err.message);
+        resetSubmitBtn();
+      }
+    });
+
+    function resetSubmitBtn() {
+      const btn = document.getElementById('submitBtn');
+      btn.disabled = false;
+      btn.classList.remove('opacity-80');
+      document.getElementById('spinner').style.display = 'none';
+      document.getElementById('submitIcon').classList.remove('hidden');
+      document.getElementById('arrowIcon').classList.remove('hidden');
+      document.getElementById('submitText').textContent = 'Run Clinical Audit';
+    }
+
+    function addCustomSupplement() {
+      const nameInput = document.getElementById('customSuppName');
+      const doseInput = document.getElementById('customSuppDose');
+      const name = nameInput.value.trim();
+      const dose = doseInput.value.trim();
+
+      if (!name || !dose) {
+        alert("Please enter both a supplement name and a dose.");
+        return;
+      }
+
+      const id = `supp_custom_${Date.now()}`;
+      const doseKey = `dose_${name.replace(/\s+/g, '_')}`;
+
+      // Create a new card that perfectly matches your existing grid
+      const card = document.createElement('div');
+      card.className = 'bg-white rounded-[1.5rem] border border-indigo-300 bg-[#f0f0ff] shadow-card p-5';
+      card.innerHTML = `
+        <div class="flex items-start gap-4">
+          <div class="w-10 h-10 bg-indigo-100 rounded-xl flex items-center justify-center flex-shrink-0 mt-0.5">
+            <i class="fa-solid fa-flask text-indigo-600 text-sm"></i>
+          </div>
+          <div class="flex-1 min-w-0">
+            <div class="flex items-center justify-between">
+              <p class="font-semibold text-slate-800 text-sm">${name}</p>
+              <span class="text-[10px] bg-indigo-200 text-indigo-800 px-2 py-0.5 rounded uppercase font-bold">Custom</span>
+            </div>
+            <p class="text-slate-500 text-xs mt-1 font-medium">Dose: ${dose}</p>
+            
+            <input type="hidden" name="supplements" value="${name}">
+            <input type="hidden" name="${doseKey}" value="${dose}">
+          </div>
+        </div>
+      `;
+
+      document.getElementById('supplementGrid').prepend(card);
+      nameInput.value = '';
+      doseInput.value = '';
+    }
+
+    // ==========================================
+    // LIVE CAMERA & OCR VISION HANDLING
+    // ==========================================
+    let videoStream = null;
+
+    function openCameraModal() {
+      document.getElementById('cameraModal').classList.remove('hidden');
+      resetCameraModal();
+    }
+
+    function closeCameraModal() {
+      document.getElementById('cameraModal').classList.add('hidden');
+      stopWebcam();
+    }
+
+    function resetCameraModal() {
+      document.getElementById('cameraOptions').classList.remove('hidden');
+      document.getElementById('webcamVideo').classList.add('hidden');
+      document.getElementById('webcamControls').classList.add('hidden');
+      document.getElementById('cameraLoading').classList.add('hidden');
+      stopWebcam();
+    }
+
+    async function startWebcam() {
+      document.getElementById('cameraOptions').classList.add('hidden');
+      const video = document.getElementById('webcamVideo');
+      video.classList.remove('hidden');
+      document.getElementById('webcamControls').classList.remove('hidden');
+
+      try {
+        // Request the back camera on mobile, or standard webcam on desktop
+        videoStream = await navigator.mediaDevices.getUserMedia({ 
+          video: { facingMode: 'environment' } 
+        });
+        video.srcObject = videoStream;
+      } catch (err) {
+        console.error(err);
+        alert("Camera access denied or unavailable. Please use the Upload Image option.");
+        resetCameraModal();
+      }
+    }
+
+    function stopWebcam() {
+      if (videoStream) {
+        videoStream.getTracks().forEach(track => track.stop());
+        videoStream = null;
+      }
+    }
+
+    async function captureWebcam() {
+      const video = document.getElementById('webcamVideo');
+      const canvas = document.getElementById('webcamCanvas');
+      
+      // Set canvas dimensions to match video feed
+      canvas.width = video.videoWidth;
+      canvas.height = video.videoHeight;
+      
+      // Draw the current video frame onto the canvas
+      canvas.getContext('2d').drawImage(video, 0, 0);
+      
+      // Convert the canvas to a JPEG Blob and send to backend
+      canvas.toBlob(async (blob) => {
+        await sendImageToBackend(blob, "webcam_capture.jpg");
+      }, 'image/jpeg', 0.95); // High quality for OCR
+    }
+
+    async function handleImageUpload(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      await sendImageToBackend(file, file.name);
+    }
+
+    async function sendImageToBackend(fileOrBlob, filename) {
+      document.getElementById('cameraLoading').classList.remove('hidden');
+      stopWebcam(); // Turn off camera while processing
+      
+      const formData = new FormData();
+      formData.append('image', fileOrBlob, filename);
+
+      try {
+        const response = await fetch('/scan_supplement', { method: 'POST', body: formData });
+        
+        // BULLETPROOF CRASH CATCHER: Checks if Flask crashed (e.g. 500 Internal Server Error)
+        if (!response.ok) {
+            const errText = await response.text();
+            console.error("Backend Error Dump:", errText);
+            throw new Error(`Server crashed (Status ${response.status}). Check your terminal!`);
+        }
+
+        const data = await response.json();
+        closeCameraModal();
+
+        if (data.status === 'success') {
+          if (data.is_fundamental) {
+            const suppId = `supp_${data.match.replace(/\s+/g, '_')}`;
+            const card = document.getElementById(`card_${suppId}`);
+            if (card && !card.classList.contains('card-selected')) {
+              toggleCard(suppId, data.match);
+            }
+            const doseInput = document.getElementById(`input_${suppId}`);
+            if(doseInput) doseInput.focus();
+            
+            setTimeout(() => alert(`SUCCESS! Matched: ${data.match}. Please enter your daily dose.`), 100);
+            
+          } else {
+            const nameInput = document.getElementById('customSuppName');
+            nameInput.value = data.raw_text || "";
+            document.getElementById('customSuppDose').focus();
+            
+            setTimeout(() => alert(`Extracted: "${data.raw_text}".\n\nNot in fundamental database. Please verify the name and enter dosage to engage the AI Agent.`), 100);
+          }
+        } else {
+          // Honest error message from the backend
+          alert(data.message || "OCR failed. Please try a clearer picture.");
+        }
+      } catch (err) {
+        console.error(err);
+        alert(`Error: ${err.message}`);
+        closeCameraModal();
+      } finally {
+        document.getElementById('uploadFallbackInput').value = '';
+      }
+    }
+  </script>
+</body>
+</html>
